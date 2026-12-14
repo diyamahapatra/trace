@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Trace in Claude</title>
+<meta name="claude:search" content="A clickable design concept for Trace, a panel beside an AI chat that shows every version an agent shipped and how far each one reached before it became hard to undo. A dark two-panel workspace: the conversation on the left, a 3D gallery of real page screenshots, a playback timeline and a reach stack on the right."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet"/>
+<style>
+/* VOICE quiet, technical, a tool you'd actually use
+   IDEA a version gallery: every commit the agent shipped, stacked in depth
+   PICTURE real screenshots of the portfolio at each commit
+   COLOUR near-black panels; amber needs you, red permanent, sage approved
+   TYPE Inter at UI sizes only, mono for hashes */
+:root {
+  --bg: #0d0d0d; --panel: #161616; --raise: #1f1f1f; --raise-2: #272727;
+  --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.14);
+  --text: #ececec; --text-2: #a8a8a8; --text-3: #6f6f6f;
+  --amber: #a69ed6; --red: #e07a68; --sage: #9fbf95;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* transitions.dev tokens */
+:root {
+  --tabs-dur: 250ms; --tabs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --stagger-dur: 450ms; --stagger-distance: 8px; --stagger-blur: 3px;
+  --stream-fade: 350ms; --stream-blur: 1px;
+  --text-swap-dur: 150ms; --text-swap-translate-y: 4px; --text-swap-blur: 2px;
+  --check-dur: 500ms;
+}
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13.5px/1.55 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: inherit; }
+svg.i { width: 15px; height: 15px; flex: none; }
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex: none; background: var(--text-3); }
+.dot.amber { background: var(--amber); } .dot.red { background: var(--red); } .dot.sage { background: var(--sage); } .dot.white { background: var(--text); }
+
+/* ── top bar ── */
+.top { height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 18px; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 500; font-size: 14px; }
+.brand svg { width: 16px; height: 16px; }
+.chats { display: flex; gap: 2px; }
+.chat-btn { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 11px; border-radius: 8px; color: var(--text-2); font-size: 13px; transition: background .2s, color .2s; }
+.chat-btn:hover { color: var(--text); }
+.chat-btn.on { background: var(--raise); color: var(--text); }
+
+/* ── panels ── */
+.split { position: relative; cursor: col-resize; touch-action: none; }
+.split::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 36px; border-radius: 2px; background: var(--line-2); transform: translate(-50%, -50%); transition: background .2s, height .25s var(--ease); }
+.split:hover::after, .split.on::after { background: var(--text-3); height: 56px; }
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none; }
+.work { display: grid; grid-template-columns: var(--chat-w, 40%) 8px 1fr; gap: 0; height: calc(100vh - 48px); padding: 0 8px 8px; }
+.pnl { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+.ph { height: 48px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); }
+.ph .t { display: flex; align-items: center; gap: 9px; font-weight: 500; font-size: 14px; }
+.ph .t svg { width: 15px; height: 15px; color: var(--text-2); }
+.ph .sp { flex: 1; }
+.icon-btn { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--text-3); transition: background .2s, color .2s; }
+.icon-btn:hover { background: var(--raise); color: var(--text); }
+
+/* ── chat ── */
+.scroll { flex: 1; overflow: auto; scroll-behavior: smooth; }
+.thread { padding: 22px 26px 30px; display: flex; flex-direction: column; gap: 16px; }
+.you { align-self: flex-end; max-width: 84%; background: var(--raise-2); border-radius: 10px; padding: 10px 14px; color: var(--text); }
+.ai { color: #d6d6d6; max-width: 600px; }
+.tools { display: flex; flex-direction: column; gap: 1px; }
+.tool { display: grid; grid-template-columns: 15px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; color: var(--text-3); font-size: 13px; }
+.tool .tl { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool .tl code { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--text-3); margin-left: 6px; }
+.reach { font-size: 12px; color: var(--text-3); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.reach.amber { color: var(--amber); } .reach.sage { color: var(--sage); } .reach.red { color: var(--red); }
+
+/* version card, inline in the chat */
+.pnl:first-child { container-type: inline-size; }
+.vcard { display: grid; grid-template-columns: clamp(110px, 32cqw, 168px) 1fr auto; align-items: stretch; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; background: var(--raise); text-align: left; transition: border-color .2s, background .2s; }
+.vcard:hover { border-color: rgba(255,255,255,.28); background: var(--raise-2); }
+.vcard.on { border-color: rgba(255,255,255,.4); }
+.vcard img { width: 100%; height: 100%; aspect-ratio: 1100 / 740; object-fit: cover; display: block; border-right: 1px solid var(--line); }
+.vcard .vb { padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.vcard .vb b, .vcard .vb span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vcard .vb { min-width: 0; }
+.vcard .vb b { font-weight: 500; font-size: 13.5px; }
+.vcard .vb span { color: var(--text-3); font-size: 12.5px; }
+.vcard .go { padding: 12px 14px; color: var(--text-3); align-self: center; }
+.vcard.amber { border-color: rgba(166,158,214,.28); } .vcard.amber .vb span.r { color: var(--amber); }
+.vcard.sage .vb span.r { color: var(--sage); }
+
+.tnote { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--text-2); }
+.tnote svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+.tnote.amber { color: var(--amber); } .tnote.red { color: var(--red); } .tnote.sage { color: var(--sage); }
+.tnote button { color: inherit; text-decoration: underline; text-underline-offset: 3px; margin-left: 4px; }
+
+/* ask card */
+.ask { border: 1px solid rgba(166,158,214,.19); border-radius: 10px; padding: 16px; background: rgba(166,158,214,.02); max-width: 380px; }
+.ask .lyr { margin-top: 14px; } .ask .acts { justify-content: flex-end; align-items: center; margin-top: 16px; }
+.ask .txt { color: var(--text-3); font-size: 12.5px; padding: 0 8px; margin-right: auto; } .ask .txt:hover { color: var(--text); }
+.ask.ok { border-color: rgba(159,191,149,.4); background: none; padding: 12px 16px; } .ask.ok .done { gap: 10px; } .ask.ok .done b { font-weight: 500; font-size: 13px; } .ask.ok .t-success-check svg { width: 22px; height: 22px; }
+.chk.amb.on i { background: var(--amber); border-color: var(--amber); }
+.chk.amb.on i::after { border-color: #150f2c; }
+.ask-h { color: var(--text-3); font-size: 12.5px; }
+.ask-q { font-size: 14.5px; font-weight: 500; margin-top: 3px; }
+.where { margin-top: 12px; display: grid; grid-template-columns: 10px 112px 1fr auto; gap: 7px 10px; align-items: center; font-size: 13px; }
+.where .f { color: var(--text-2); } .where .c { color: var(--text-3); font-size: 12px; text-align: right; }
+.where .a { color: var(--amber); } .where .r { color: var(--red); }
+.perm { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--text-2); }
+.perm b { color: var(--text); font-weight: 500; }
+.opts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.opt { display: inline-flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 7px; border: 1px solid var(--line-2); color: var(--text-2); font-size: 12.5px; transition: border-color .2s, color .2s; }
+.opt i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--text-3); }
+.opt.on { border-color: rgba(166,158,214,.33); color: var(--text); }
+.opt.on i { background: var(--amber); border-color: var(--amber); box-shadow: inset 0 0 0 2px var(--panel); }
+.acts { display: flex; gap: 6px; margin-top: 14px; }
+.brand .proto { margin-left: 16px; padding-left: 16px; border-left: 1px solid var(--line-2); color: var(--text-3); font-size: 12px; font-weight: 400; }
+@media (max-width: 1180px) { .brand .proto { display: none; } }
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 7px; font-weight: 500; font-size: 12.5px; transition: background .2s, transform .15s; }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--text); color: #111; } .btn.primary:hover { background: #fff; }
+.btn.line { border: 1px solid var(--line-2); } .btn.line:hover { background: var(--raise); }
+.done { display: none; align-items: center; gap: 12px; }
+.done b { font-weight: 500; display: block; } .done span { color: var(--text-2); font-size: 12.5px; }
+
+/* bottom of chat: Trace strip + composer */
+.foot { flex: none; padding: 0 12px 12px; }
+.strip span:not(.n) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.strip { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px; border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: var(--panel); color: var(--text-2); font-size: 13px; margin: 0 8px; width: calc(100% - 16px); }
+.strip svg { width: 14px; height: 14px; }
+.strip .n { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--raise-2); color: var(--text); font-size: 11px; display: grid; place-items: center; }
+.strip.amber { color: var(--amber); } .strip.amber .n { background: var(--amber); color: #150f2c; }
+.composer { border: 1px solid var(--line-2); border-radius: 10px; background: var(--raise); padding: 12px 12px 10px 14px; }
+.composer .phd { color: var(--text-3); padding-bottom: 20px; }
+.crow { display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12.5px; }
+.send { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; background: var(--raise-2); display: grid; place-items: center; color: var(--text-2); }
+
+/* ── Trace panel ── */
+.t-tabs { position: relative; display: inline-flex; gap: 2px; margin-left: 10px; }
+.t-tab { position: relative; z-index: 1; height: 28px; padding: 0 10px; border-radius: 7px; color: var(--text-3); font-size: 13px; transition: color var(--tabs-dur) var(--tabs-ease); }
+.t-tab[aria-selected="true"], .t-tab:hover { color: var(--text); }
+.t-tabs-pill { position: absolute; top: 0; left: 0; height: 28px; width: 0; border-radius: 7px; background: var(--raise-2); transition: transform var(--tabs-dur) var(--tabs-ease), width var(--tabs-dur) var(--tabs-ease); pointer-events: none; }
+.sel, .pfoot > *, .t-tab { white-space: nowrap; }
+.pfoot #pageName { overflow: hidden; text-overflow: ellipsis; }
+.sel { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 7px; color: var(--text-2); font-size: 12.5px; }
+.sel:hover { background: var(--raise); }
+.body { flex: 1; position: relative; overflow: hidden; }
+.view { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .3s var(--ease); }
+.view.on { opacity: 1; pointer-events: auto; }
+.count { position: absolute; left: 18px; top: 14px; color: var(--text-3); font-size: 12.5px; z-index: 2; }
+.pfoot { height: 46px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 12px 0 14px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 12.5px; }
+.pfoot .sp { flex: 1; }
+.zoom { display: inline-flex; align-items: center; gap: 4px; }
+.zoom span { width: 46px; text-align: center; color: var(--text-2); }
+
+/* gallery: real screenshots stacked in depth */
+.g-stage { position: absolute; inset: 0; perspective: 1700px; perspective-origin: 50% 40%; cursor: grab; touch-action: none; }
+.g-stage:active { cursor: grabbing; }
+.world { position: absolute; left: 46%; top: 54%; width: 0; height: 0; transform-style: preserve-3d; transition: transform .7s var(--ease); }
+.frame { position: absolute; transform-style: preserve-3d; transition: transform .5s var(--ease), opacity .3s; cursor: pointer; }
+.frame .shot { position: absolute; inset: 0; border: 0; background: #faf9f7; overflow: hidden; transition: border-color .25s, box-shadow .25s; }
+.frame .shot img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .82; transition: opacity .25s, filter .25s; filter: saturate(.85); pointer-events: none; }
+.frame:hover .shot img, .frame.on .shot img { opacity: 1; filter: none; }
+.frame:hover .shot, .frame.on .shot { box-shadow: 0 0 0 1px rgba(255,255,255,.5); }
+.frame.red .shot::after { content: ''; position: absolute; right: 8px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+.frame .vl { position: absolute; left: -2px; top: calc(100% + 10px); white-space: nowrap; color: var(--text-3); font-size: 12px; font-family: 'JetBrains Mono', monospace; }
+.frame.on .vl, .frame:hover .vl { color: var(--text); }
+.frame .stem { position: absolute; left: 60%; bottom: 100%; width: 1px; background: rgba(255,255,255,.14); }
+.frame .dl { position: absolute; left: 60%; white-space: nowrap; color: var(--text-3); font-size: 11.5px; transform: translateX(-50%); }
+.frame .rt { position: absolute; right: 0; top: calc(100% + 10px); font-size: 11.5px; white-space: nowrap; color: var(--text-3); }
+.frame .rt.amber { color: var(--amber); } .frame .rt.sage { color: var(--sage); }
+.hoverline { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); text-align: center; width: 72%; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.hoverline small { display: block; color: var(--text-3); font-size: 12px; }
+.hoverline span { color: var(--text); font-size: 13.5px; }
+.g-hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 7px; color: var(--text-2); font-size: 12.5px; background: var(--panel); white-space: nowrap; }
+
+/* playback */
+.pb { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 18px 22px 14px; }
+.pb-frame .imgs { position: relative; }
+.pb-frame { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+.pb-frame .imgs { position: relative; height: 100%; max-height: 100%; aspect-ratio: 1100 / 740; max-width: 100%; border: 1px solid var(--line-2); overflow: hidden; background: #1b1b1b; }
+.pb-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .45s var(--ease); }
+.pb-meta { margin-top: 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: baseline; }
+.vtag { border: 1px solid var(--line-2); border-radius: 5px; padding: 1px 7px; color: var(--text); }
+.pb-meta .p { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-meta time { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.pb-meta .msg { grid-column: 1 / -1; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-meta .st { grid-column: 1 / -1; display: flex; gap: 14px; font-size: 12.5px; color: var(--text-3); }
+.pb-meta .st .add { color: #7fbf7a; } .pb-meta .st .del { color: var(--red); }
+.transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 10px; }
+.transport .mid { display: flex; gap: 6px; }
+.transport .icon-btn { width: 32px; height: 32px; color: var(--text-2); }
+.transport .ctl { justify-self: end; color: var(--text-3); font-size: 12.5px; }
+.ticks { position: relative; display: flex; gap: 4px; height: 34px; margin-top: 8px; border-bottom: 2px solid var(--raise-2); }
+.tk { flex: 1; border: 1px solid var(--line); display: flex; justify-content: center; align-items: stretch; gap: 3px; padding: 6px 0; transition: background .2s, border-color .2s; }
+.tk i { width: 1px; background: rgba(255,255,255,.28); }
+.tk:hover { background: var(--raise); }
+.tk.on { border-color: rgba(255,255,255,.4); background: var(--raise); }
+.tk.amber i { background: var(--amber); }
+.head { position: absolute; bottom: -2px; height: 2px; background: var(--text); transition: left .45s var(--ease), width .45s var(--ease); }
+
+/* timeline: versions placed in real time, hours/days/weeks */
+.seg { position: relative; display: inline-flex; gap: 2px; justify-self: start; }
+.seg button { position: relative; z-index: 1; height: 26px; padding: 0 9px; border-radius: 6px; color: var(--text-3); font-size: 12.5px; transition: color var(--tabs-dur) var(--tabs-ease); }
+.seg button[aria-pressed="true"], .seg button:hover:not(:disabled) { color: var(--text); }
+.seg button:disabled { opacity: .35; cursor: default; }
+.seg-pill { position: absolute; top: 0; left: 0; height: 26px; border-radius: 6px; background: var(--raise-2); transition: transform var(--tabs-dur) var(--tabs-ease), width var(--tabs-dur) var(--tabs-ease); pointer-events: none; }
+.tl { position: relative; margin-top: 10px; overflow-x: auto; overflow-y: hidden; cursor: ew-resize; padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: var(--raise-2) transparent; }
+.tl::-webkit-scrollbar { height: 6px; } .tl::-webkit-scrollbar-thumb { background: var(--raise-2); border-radius: 3px; }
+.tl-in { position: relative; height: 66px; transition: width .45s var(--ease); }
+.tl-band { position: absolute; left: 0; right: 0; top: 0; height: 40px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tl-mk { position: absolute; top: 5px; height: 30px; display: flex; gap: 3px; transform: translateX(-50%); padding: 0 3px; border-radius: 3px; transition: left .45s var(--ease), background .2s; }
+.tl-mk i { width: 1px; background: rgba(255,255,255,.3); }
+.tl-mk:hover { background: var(--raise); } .tl-mk:hover i { background: rgba(255,255,255,.7); }
+.tl-mk.on i { background: var(--text); } .tl-mk.amber i { background: var(--amber); }
+.tl-tick { position: absolute; top: 40px; width: 1px; height: 5px; background: var(--line-2); transition: left .45s var(--ease); }
+.tl-tick.major { height: 9px; background: var(--text-3); }
+.tl-lab { position: absolute; top: 50px; font-size: 11px; color: var(--text-3); white-space: nowrap; transform: translateX(-50%); transition: left .45s var(--ease); }
+.tl-head { position: absolute; top: -2px; width: 1px; height: 46px; background: var(--text); pointer-events: none; transition: left .45s var(--ease); }
+.tl-head::before { content: ''; position: absolute; left: -3px; top: -1px; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
+.tl.drag .tl-head, .tl.drag .tl-mk { transition: none; }
+.pick { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; margin-left: -8px; border-radius: 7px; }
+.pick.can:hover { background: var(--raise); } .pick .chev { display: none; } .pick.can .chev { display: block; }
+.menu { position: absolute; left: 0; bottom: calc(100% + 8px); min-width: 280px; padding: 5px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--raise); box-shadow: 0 12px 40px rgba(0,0,0,.45); opacity: 0; transform: translateY(6px) scale(.98); transform-origin: bottom left; pointer-events: none; transition: opacity .18s var(--ease), transform .18s var(--ease); z-index: 20; }
+.menu.open { opacity: 1; transform: none; pointer-events: auto; }
+.menu button { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; width: 100%; text-align: left; padding: 7px 9px; border-radius: 6px; color: var(--text-2); }
+.menu button:hover, .menu button.on { background: var(--raise-2); color: var(--text); }
+.menu small { grid-column: 1 / -1; color: var(--text-3); font-size: 11.5px; }
+.secs { display: grid; gap: 6px; }
+.sec { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 14px; padding: 6px; border: 1px solid var(--line); border-radius: 9px; text-align: left; transition: background .2s, border-color .2s; }
+.sec:hover { background: var(--raise); } .sec.on { border-color: rgba(255,255,255,.35); background: var(--raise); }
+.sec img { width: 96px; height: 64px; object-fit: cover; border-radius: 4px; display: block; }
+.sec b { display: block; font-weight: 500; } .sec span { color: var(--text-3); font-size: 12.5px; }
+.sec .n { color: var(--text-2); font-size: 12px; padding-right: 8px; }
+
+/* restore: undo cost depends on how far the newer versions reached */
+.rst { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 6px; color: var(--text); font-size: 12.5px; transition: background .2s; }
+.rst:hover { background: var(--raise); } .rst svg { width: 13px; height: 13px; }
+.rst-now { margin-left: auto; color: var(--text-3); font-size: 12.5px; }
+.scrim { position: absolute; inset: 0; z-index: 30; background: rgba(14,14,14,.4); -webkit-backdrop-filter: blur(28px) saturate(.7); backdrop-filter: blur(28px) saturate(.7); opacity: 0; pointer-events: none; transition: opacity .25s var(--ease); display: grid; place-items: center; padding: 20px; }
+.scrim.open { opacity: 1; pointer-events: auto; }
+.dlg { width: min(380px, 100%); border: 1px solid var(--line-2); border-radius: 12px; background: var(--raise); box-shadow: 0 24px 80px rgba(0,0,0,.5); padding: 18px; transform: translateY(10px) scale(.98); transition: transform .3s var(--ease); }
+.scrim.open .dlg { transform: none; }
+.dlg h3 { font-weight: 500; font-size: 14px; } .dlg .sub { color: var(--text-3); font-size: 12.5px; margin-top: 2px; }
+.lyr { margin-top: 16px; display: grid; grid-template-columns: 6px 1fr auto; gap: 9px 10px; align-items: center; font-size: 13px; }
+.lyr .c { color: var(--text-3); font-size: 12.5px; text-align: right; } .lyr .c.r { color: var(--red); }
+.chk { margin-top: 14px; display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 12.5px; }
+.chk i { width: 14px; height: 14px; border: 1.5px solid var(--text-3); border-radius: 4px; display: grid; place-items: center; transition: background .15s, border-color .15s; }
+.chk.on i { background: var(--red); border-color: var(--red); } .chk.on i::after { content: ''; width: 6px; height: 3px; border: solid #1a0c0a; border-width: 0 0 1.5px 1.5px; transform: translateY(-1px) rotate(-45deg); }
+.chk-n { color: var(--text-3); font-size: 12px; margin: 4px 0 0 23px; } .chk-n:empty { display: none; }
+.dlg .safe { margin-top: 14px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.dlg .erase { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--line); }
+.dlg .erase .chk-n { line-height: 1.45; }
+.btn.danger { background: var(--red); color: #1a0c0a; border: 0; } .btn.danger:hover { background: #ea8b7a; }
+.dlg .acts .btn[hidden] { display: none; }
+.dlg .acts .btn { white-space: nowrap; }
+.btn:disabled { opacity: .35; pointer-events: none; }
+.dlg .acts { justify-content: flex-end; align-items: center; margin-top: 18px; }
+.dlg .txt { color: var(--text-3); font-size: 12.5px; padding: 0 8px; margin-right: auto; } .dlg .txt:hover { color: var(--text); }
+.dlg .done { padding: 2px 0; }
+
+/* milestones: a named point you can always come back to */
+.dlg.wide { width: min(640px, 100%); padding: 16px 18px 18px; }
+.ms-h { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13.5px; }
+.ms-h svg { width: 15px; height: 15px; color: var(--text-2); } .ms-h .x { margin-left: auto; color: var(--text-3); width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; } .ms-h .x:hover { color: var(--text); background: var(--raise-2); }
+.ms-img { margin-top: 14px; border-radius: 7px; overflow: hidden; border: 1px solid var(--line-2); aspect-ratio: 1100 / 740; background: #faf9f7; }
+.ms-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ms-in { margin-top: 16px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line-2); padding: 8px 0 10px; color: var(--text); font: inherit; font-size: 14px; outline: none; transition: border-color .2s; }
+.ms-in:focus { border-color: var(--text-3); }
+.ms-foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.ms-foot .chk { margin: 0 auto 0 0; } .chk.wht.on i { background: var(--text); border-color: var(--text); } .chk.wht.on i::after { border-color: #111; }
+.mile { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 14px; padding: 6px 12px 6px 6px; border: 1px solid var(--line-2); border-radius: 9px; background: linear-gradient(100deg, rgba(255,255,255,.035), rgba(255,255,255,0)); text-align: left; transition: background .2s, border-color .2s; }
+.mile:hover { border-color: rgba(255,255,255,.28); background: var(--raise); }
+.mile img { width: 96px; height: 64px; object-fit: cover; border-radius: 4px; display: block; }
+.mile b { display: block; font-weight: 500; font-size: 13px; } .mile span { color: var(--text-3); font-size: 12.5px; }
+.mile .go { color: var(--text-2); font-size: 12.5px; white-space: nowrap; }
+.mile.saved { opacity: .55; pointer-events: none; }
+.tl.has-ms { padding-top: 16px; }
+.tl-ms { position: absolute; top: -15px; transform: translateX(-1px); display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text); white-space: nowrap; pointer-events: none; transition: left .45s var(--ease); }
+.tl-ms svg { width: 10px; height: 10px; }
+.ms-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--text); } .ms-chip svg { width: 12px; height: 12px; }
+.frame .msl { position: absolute; left: -2px; top: calc(100% + 30px); display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 11.5px; color: var(--text); } .frame .msl svg { width: 11px; height: 11px; }
+
+/* microinteractions: milestone pill + sparkle burst, shifting card, click ripple, camera fly-through */
+.ms-pill { position: absolute; left: 12px; top: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 4px; border-radius: 8px; background: rgba(24,24,24,.72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--line-2); color: var(--text); font-size: 12.5px; opacity: 0; transform: translateY(-4px); transition: opacity .3s var(--ease), transform .3s var(--ease); pointer-events: none; }
+.ms-pill.on { opacity: 1; transform: none; pointer-events: auto; }
+.ms-pill .ic { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--amber); color: #150f2c; transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+.ms-pill .ic svg { width: 12px; height: 12px; }
+.ms-pill:hover .ic { transform: rotate(-8deg) scale(1.08); } .ms-pill:active .ic { transform: scale(.9); }
+.spark { position: fixed; z-index: 100; width: 4px; height: 4px; border-radius: 50%; pointer-events: none; }
+.mile { position: relative; overflow: hidden; border-color: rgba(166,158,214,.22); background: linear-gradient(110deg, rgba(166,158,214,.16), rgba(214,158,190,.12) 35%, rgba(214,186,150,.10) 65%, rgba(166,158,214,.16)); background-size: 260% 100%; animation: mileShift 7s ease-in-out infinite alternate; }
+.mile:hover { border-color: rgba(166,158,214,.4); }
+@container (max-width: 420px) { .mile { grid-template-columns: 72px 1fr; } .mile img { width: 72px; height: 48px; } .mile .go { display: none; } }
+@keyframes mileShift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+.ripple { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.55); pointer-events: none; animation: ripple .65s var(--ease) forwards; }
+@keyframes ripple { from { transform: scale(.2); opacity: 1; } to { transform: scale(5); opacity: 0; } }
+.g-stage.fly { transition: filter .55s cubic-bezier(.6,0,.9,.45), opacity .55s cubic-bezier(.6,0,.9,.45); filter: blur(10px); opacity: .15; }
+.g-stage.fly .frame .vl, .g-stage.fly .frame .rt, .g-stage.fly .frame .dl, .g-stage.fly .frame .stem, .g-stage.fly .frame .msl { opacity: 0; transition: opacity .2s; }
+
+/* full-screen panels */
+.work { transition: grid-template-columns .45s var(--ease); }
+.work.full-chat { grid-template-columns: 1fr 0 0; } .work.full-trace { grid-template-columns: 0 0 1fr; }
+.work.full-chat > .pnl:last-child, .work.full-trace > .pnl:first-child { opacity: 0; pointer-events: none; border-width: 0; }
+.work.full-chat .split, .work.full-trace .split { visibility: hidden; }
+.pnl { transition: opacity .3s var(--ease); min-width: 0; }
+.exp .shrink { display: none; } .exp.on .grow { display: none; } .exp.on .shrink { display: block; }
+.work.full-chat .thread, .work.full-chat .foot { max-width: 784px; margin-left: auto; margin-right: auto; width: 100%; }
+
+/* version list */
+.vmenu { position: absolute; right: 12px; top: 50px; z-index: 25; width: 330px; max-height: min(460px, 70%); overflow: auto; padding: 5px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--raise); box-shadow: 0 16px 50px rgba(0,0,0,.5); opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top right; pointer-events: none; transition: opacity .18s var(--ease), transform .18s var(--ease); }
+.vmenu.open { opacity: 1; transform: none; pointer-events: auto; }
+.vrow { display: grid; grid-template-columns: 64px 1fr; gap: 3px 12px; align-items: center; width: 100%; padding: 6px; border-radius: 7px; text-align: left; }
+.vrow:hover, .vrow.on { background: var(--raise-2); }
+.vrow img { grid-row: span 2; width: 64px; height: 43px; object-fit: cover; border-radius: 3px; display: block; background: #faf9f7; }
+.vrow b { font-weight: 500; font-size: 12.5px; display: flex; gap: 8px; align-items: baseline; } .vrow b .mono { color: var(--text-3); font-weight: 400; font-size: 11.5px; }
+.vrow span { color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vrow span.amber { color: var(--amber); } .vrow span.sage { color: var(--sage); }
+.sel.open { background: var(--raise); }
+
+/* composer is decoration in the prototype */
+.composer { cursor: default; } .composer .phd { user-select: none; }
+
+/* first-run hint */
+.foot { position: relative; }
+.coach { position: absolute; left: 20px; right: 20px; bottom: calc(100% + 10px); z-index: 20; padding: 12px 14px; border: 1px solid rgba(166,158,214,.3); border-radius: 10px; background: #26242f; box-shadow: 0 14px 40px rgba(0,0,0,.45); font-size: 13px; color: var(--text); opacity: 0; transform: translateY(6px); transition: opacity .35s var(--ease), transform .35s var(--ease); pointer-events: none; }
+.coach.on { opacity: 1; transform: none; pointer-events: auto; }
+.coach::after { content: ''; position: absolute; left: 34px; top: 100%; border: 7px solid transparent; border-top-color: #26242f; }
+.coach span { display: block; color: var(--text-2); font-size: 12.5px; margin-top: 2px; }
+.coach .x { position: absolute; right: 8px; top: 8px; color: var(--text-3); width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; } .coach .x:hover { color: var(--text); background: rgba(255,255,255,.06); }
+.strip.pulse { position: relative; } .strip.pulse::before { content: ''; position: absolute; inset: -1px; border-radius: 10px 10px 0 0; border: 1px solid var(--amber); animation: pulse 1.8s var(--ease) infinite; pointer-events: none; }
+@keyframes pulse { 0% { opacity: .7; } 70%, 100% { opacity: 0; } }
+
+/* reach: one version on every layer it touched */
+.r-stage { position: absolute; inset: 0; perspective: 1500px; }
+.r-world { position: absolute; left: 36%; top: 47%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateX(58deg) rotateZ(-38deg); }
+.plane { position: absolute; width: 280px; height: 188px; left: -140px; top: -94px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.015); transform: translateZ(var(--z)); transition: transform .5s var(--ease), opacity .3s, border-color .3s; overflow: hidden; }
+.plane img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .9; }
+.plane.off { border-style: dashed; border-color: rgba(255,255,255,.12); }
+.plane.amber { border-color: var(--amber); box-shadow: 0 0 30px rgba(166,158,214,.10); }
+.plane.red { border-color: var(--red); } .plane.sage { border-color: rgba(159,191,149,.7); }
+.r-labels { position: absolute; inset: 0; pointer-events: none; }
+.rl { position: absolute; display: flex; align-items: center; gap: 10px; transform: translateY(-50%); white-space: nowrap; }
+.rl::before { content: ''; width: 16px; height: 1px; background: var(--line-2); }
+.rl b { display: block; font-weight: 500; font-size: 13px; }
+.rl span { display: block; color: var(--text-3); font-size: 12px; }
+.rl.off { opacity: .45; } .rl.amber b { color: var(--amber); } .rl.red b { color: var(--red); } .rl.sage b { color: var(--sage); }
+.r-cap { position: absolute; left: 18px; right: 18px; bottom: 16px; color: var(--text-2); font-size: 13px; max-width: 620px; }
+.r-cap b { color: var(--text); font-weight: 500; }
+
+/* transitions.dev: texts reveal, streaming text, text swap, success check */
+.t-stagger-line { opacity: 0; transform: translateY(var(--stagger-distance)); filter: blur(var(--stagger-blur)); transition: opacity var(--stagger-dur) var(--ease), transform var(--stagger-dur) var(--ease), filter var(--stagger-dur) var(--ease); }
+.t-stagger-line--2 { transition-delay: 60ms; } .t-stagger-line--3 { transition-delay: 120ms; } .t-stagger-line--4 { transition-delay: 180ms; }
+.t-stagger.is-shown .t-stagger-line { opacity: 1; transform: none; filter: none; }
+.t-stagger-line.where { display: grid; }
+.t-text-swap { display: inline-block; transition: transform var(--text-swap-dur) ease-in-out, filter var(--text-swap-dur) ease-in-out, opacity var(--text-swap-dur) ease-in-out; }
+.t-text-swap.is-exit { transform: translateY(calc(var(--text-swap-translate-y) * -1)); filter: blur(var(--text-swap-blur)); opacity: 0; }
+.t-text-swap.is-enter-start { transform: translateY(var(--text-swap-translate-y)); filter: blur(var(--text-swap-blur)); opacity: 0; transition: none; }
+.t-success-check { display: inline-block; opacity: 0; color: var(--sage); }
+.t-success-check svg { display: block; width: 30px; height: 30px; overflow: visible; }
+.t-success-check svg path { stroke-dasharray: 40; stroke-dashoffset: 40; }
+.t-success-check[data-state="in"] { animation: ck-fade var(--check-dur) var(--ease) forwards, ck-rot var(--check-dur) var(--ease) forwards, ck-blur var(--check-dur) var(--ease) forwards, ck-bob var(--check-dur) cubic-bezier(0.34, 1.35, 0.64, 1) forwards; }
+.t-success-check[data-state="in"] svg path { animation: ck-draw var(--check-dur) var(--ease) 80ms forwards; }
+@keyframes ck-fade { to { opacity: 1; } } @keyframes ck-rot { from { transform: rotate(80deg); } to { transform: rotate(0); } }
+@keyframes ck-blur { from { filter: blur(10px); } to { filter: blur(0); } } @keyframes ck-bob { from { translate: 0 14px; } to { translate: 0 0; } }
+@keyframes ck-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; } .t-success-check { opacity: 1; } .t-success-check svg path { stroke-dashoffset: 0; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 18 18" fill="none"><path d="M9 2.5 15.5 6v6L9 15.5 2.5 12V6z" stroke="currentColor" stroke-width="1.3"/><path d="M2.5 6 9 9.5 15.5 6M9 9.5v6" stroke="currentColor" stroke-width="1.3" opacity=".5"/></svg>Claude <span style="color:var(--text-3);font-weight:400">with Trace</span><span class="proto">Prototype: real commits, simulated pushes and restores</span></div>
+  <nav class="chats" id="chats"></nav>
+</header>
+
+<main class="work">
+  <section class="pnl">
+    <div class="ph">
+      <span class="t"><svg viewBox="0 0 16 16" fill="none"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span id="chatTitle"></span></span>
+      <span class="sp"></span>
+      <button class="icon-btn exp" data-full="chat" aria-label="Expand chat"><svg class="i" viewBox="0 0 16 16" fill="none"><path class="grow" d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" stroke="currentColor" stroke-width="1.3"/><path class="shrink" d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    </div>
+    <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
+    <div class="foot">
+      <div class="coach" id="coach" role="status"><button class="x" id="coachX" aria-label="Dismiss"><svg class="i" viewBox="0 0 16 16" fill="none"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>Claude pushed this live without asking.<span>Click the bar below to see how far it reached.</span></div>
+      <button class="strip" id="strip"></button>
+      <div class="composer" aria-hidden="true"><div class="phd">Message…</div>
+        <div class="crow"><svg class="i" viewBox="0 0 16 16" fill="none"><path d="m10.5 5-4.6 4.6a1.4 1.4 0 0 0 2 2l5-5a2.8 2.8 0 0 0-4-4l-5 5a4.2 4.2 0 0 0 6 6l4.3-4.3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>Opus 5.5<span class="send"><svg class="i" viewBox="0 0 16 16" fill="none"><path d="M8 13V3M4 7l4-4 4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+      </div>
+    </div>
+  </section>
+  <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Resize chat and Trace" tabindex="0"></div>
+  <section class="pnl">
+    <div class="ph">
+      <span class="t"><svg viewBox="0 0 18 18" fill="none"><path d="M9 2.5 15.5 6v6L9 15.5 2.5 12V6z" stroke="currentColor" stroke-width="1.3"/><path d="M2.5 6 9 9.5 15.5 6M9 9.5v6" stroke="currentColor" stroke-width="1.3" opacity=".5"/></svg>Trace</span>
+      <div class="t-tabs" id="tabs"><span class="t-tabs-pill"></span>
+        <button class="t-tab" data-v="gallery" aria-selected="true">Gallery</button>
+        <button class="t-tab" data-v="playback" aria-selected="false">Playback</button>
+        <button class="t-tab" data-v="reach" aria-selected="false">Reach</button>
+      </div>
+      <span class="sp"></span>
+      <button class="sel" id="msBtn" title="Save a milestone"><svg class="i" viewBox="0 0 16 16" fill="none"><path d="M4 14V2.5M4 3h7.5l-1.8 2.7L11.5 8.5H4" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>Milestone</button>
+      <button class="sel" id="verSel" aria-haspopup="listbox"></button>
+      <button class="icon-btn exp" data-full="trace" aria-label="Expand Trace"><svg class="i" viewBox="0 0 16 16" fill="none"><path class="grow" d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" stroke="currentColor" stroke-width="1.3"/><path class="shrink" d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    </div>
+    <div class="body">
+      <div class="view on" id="v-gallery">
+        <div class="count" id="count"></div>
+        <div class="hoverline" id="hoverline"></div>
+        <div class="g-stage" id="gStage"><div class="world" id="world"></div></div>
+        <div class="g-hint"><svg class="i" viewBox="0 0 16 16" fill="none"><path d="M8 2.5 13.5 5.5 8 8.5 2.5 5.5z M2.5 8.5l5.5 3 5.5-3" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>Drag to turn. Click a version to play it.</div>
+      </div>
+      <div class="view" id="v-playback">
+        <div class="pb">
+          <div class="pb-frame"><div class="imgs" id="pbImgs"></div><button class="ms-pill" id="msPill"><span class="ic"><svg viewBox="0 0 16 16" fill="none"><path d="M4 14V2.5M4 3h7.5l-1.8 2.7L11.5 8.5H4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span><span id="msPillT"></span></button></div>
+          <div class="pb-meta" id="pbMeta"></div>
+          <div class="transport">
+            <div class="seg" id="scale"><span class="seg-pill"></span><button data-s="hour">Hours</button><button data-s="day">Days</button><button data-s="week">Weeks</button></div>
+            <div class="mid">
+              <button class="icon-btn" id="pFirst" aria-label="First"><svg class="i" viewBox="0 0 16 16" fill="currentColor"><path d="M3.5 3h1.6v10H3.5zM13 3.5v9L6.5 8z"/></svg></button>
+              <button class="icon-btn" id="pPrev" aria-label="Previous"><svg class="i" viewBox="0 0 16 16" fill="currentColor"><path d="M8 4 2.5 8 8 12zM14 4 8.5 8 14 12z"/></svg></button>
+              <button class="icon-btn" id="pPlay" aria-label="Play"></button>
+              <button class="icon-btn" id="pNext" aria-label="Next"><svg class="i" viewBox="0 0 16 16" fill="currentColor"><path d="M8 4l5.5 4L8 12zM2 4l5.5 4L2 12z"/></svg></button>
+              <button class="icon-btn" id="pLast" aria-label="Last"><svg class="i" viewBox="0 0 16 16" fill="currentColor"><path d="M10.9 3h1.6v10h-1.6zM3 3.5v9L9.5 8z"/></svg></button>
+            </div>
+            <span class="ctl" id="ctl">One version every 2 seconds</span>
+          </div>
+          <div class="tl" id="tl"><div class="tl-in" id="tlIn"></div></div>
+        </div>
+      </div>
+      <div class="view" id="v-reach">
+        <div class="count" id="rCount"></div>
+        <div class="r-stage" id="rStage"><div class="r-world" id="rWorld"></div><div class="r-labels" id="rLabels"></div></div>
+        <div class="r-cap" id="rCap"></div>
+      </div>
+    </div>
+    <div class="pfoot">
+      <button class="pick" id="pick"><div class="menu" id="menu"></div><svg class="i" viewBox="0 0 16 16" fill="none"><path d="M2.5 5a1.5 1.5 0 0 1 1.5-1.5h2.5l1.5 1.5h4a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12 13H4a1.5 1.5 0 0 1-1.5-1.5z" stroke="currentColor" stroke-width="1.2"/></svg><span id="pageName"></span><svg class="i chev" viewBox="0 0 16 16" fill="none"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" stroke="currentColor" stroke-width="1.3"/></svg></button>
+      <span class="sp"></span><span id="dayName"></span>
+      <span class="zoom"><button class="icon-btn" id="zOut" aria-label="Zoom out"><svg class="i" viewBox="0 0 16 16"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.3"/></svg></button><span id="zVal">100%</span><button class="icon-btn" id="zIn" aria-label="Zoom in"><svg class="i" viewBox="0 0 16 16"><path d="M3.5 8h9M8 3.5v9" stroke="currentColor" stroke-width="1.3"/></svg></button></span>
+    </div>
+    <div class="vmenu" id="vMenu" role="listbox"></div>
+    <div class="scrim" id="scrim"><div class="dlg t-stagger" id="dlg"></div></div>
+  </section>
+</main>
+
+<script>
+{
+const IC = {
+  file: '<svg class="i" viewBox="0 0 16 16" fill="none"><path d="M4 2.5h5l3 3v8H4z M9 2.5v3h3" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+  term: '<svg class="i" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.2"/><path d="m5 6.5 2 1.5-2 1.5M8.5 10H11" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  eye: '<svg class="i" viewBox="0 0 16 16" fill="none"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>',
+  search: '<svg class="i" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.2"/><path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
+  tag: '<svg class="i" viewBox="0 0 16 16" fill="none"><path d="M2.5 2.5h5l6 6-5 5-6-6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+  trace: '<svg viewBox="0 0 18 18" fill="none"><path d="M9 2.5 15.5 6v6L9 15.5 2.5 12V6z" stroke="currentColor" stroke-width="1.3"/><path d="M2.5 6 9 9.5 15.5 6M9 9.5v6" stroke="currentColor" stroke-width="1.3" opacity=".5"/></svg>',
+  arrow: '<svg class="i" viewBox="0 0 16 16" fill="none"><path d="M5 11 11 5M6 5h5v5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  undo: '<svg class="i" viewBox="0 0 16 16" fill="none"><path d="M5.5 3.5 2.5 6.5l3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 6.5h6.5a4 4 0 0 1 0 8H6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  flag: '<svg class="i" viewBox="0 0 16 16" fill="none"><path d="M4 14V2.5M4 3h7.5l-1.8 2.7L11.5 8.5H4" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+  play: '<svg class="i" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3v10l8.5-5z"/></svg>',
+  pause: '<svg class="i" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="3" width="2.6" height="10" rx=".6"/><rect x="9.4" y="3" width="2.6" height="10" rx=".6"/></svg>',
+};
+
+/* Real data from the portfolio's git history. Screens are the homepage at each commit.
+   reach: how far the commit got. local < github < live < history (message or file names public for good) */
+const LAYERS = [['local', 'Your computer', 'Undo instantly'], ['github', 'GitHub', 'A new commit'], ['live', 'Live site', 'Redeploy, may be seen'], ['history', 'Public history', 'Permanent']];
+const fin = (h, t, p, msg, add, del) => ({ h, img: h, t: 'Dec 4, ' + t, p, msg, add, del, reach: 'live', tone: 'sage', rt: 'Live, you said so' });
+const CHATS = {
+  acme: {
+    title: 'Adding the Acme project', page: 'Homepage, work grid', day: 'Dec 1, 11:00 to 11:56 pm',
+    versions: [
+      { h: '11f6346', img: '11f6346', t: 'Dec 1, 11:00 pm', p: 'Before the session', msg: 'Update flourish.html', add: 2, del: 3, reach: 'live', tone: '', rt: 'Before' },
+      { h: 'cea22bd', img: 'cea22bd', t: 'Dec 1, 11:25 pm', p: 'add it like this on my portfolio … make it like a prototype video thing', msg: 'Add Acme exception review: Work card with the live prototype on a loop, and its project page', add: 718, del: 0, reach: 'history', tone: 'amber', rt: 'Live, not asked', flag: true },
+      { h: '241e393', img: '241e393', t: 'Dec 1, 11:31 pm', p: 'u can swap acme and amazon music … u can push this live', msg: 'Acme card: swap with Amazon Music, solid #DDE5FF background instead of the gradient', add: 11, del: 11, reach: 'history', tone: 'sage', rt: 'Live, you said so' },
+      { h: '15520ba', img: '15520ba', t: 'Dec 1, 11:33 pm', p: 'take out the try it hover line under and this can be live too', msg: 'Acme page: drop the "Try it" hint and the full-screen link', add: 1, del: 10, reach: 'history', tone: 'sage', rt: 'Live, you said so' },
+      { h: '6e29190', img: '6e29190', t: 'Dec 1, 11:56 pm', p: 'lowkey remove the acme logo i didnt ely get their perms to post this', msg: 'Exception review: placeholder brand, new URL', add: 21, del: 20, reach: 'live', tone: '', rt: 'Live' },
+    ],
+    flow: [
+      { you: 'add it like this on my portfolio like in the work section when u click on the thumbnail it expands to this basically … make it like a prototype video thing' },
+      { ai: 'I’ll add Acme to the work section before Carbon Sustain, with a looping prototype on the thumbnail that grows into the case study.' },
+      { tools: [['file', 'Created <code>acme-prototype.html</code> and <code>acme.html</code>', 'Your computer'], ['eye', 'Took screenshots of the card and the page', 'Your computer'], ['term', 'Committed and pushed to main', 'Live site', 'amber']] },
+      { v: 'cea22bd' },
+      { note: 'amber', id: 'askNote', text: 'This went live without asking. You never said to publish.', act: ['See how it should have asked', 'ask'] },
+      { slot: 'ask' },
+      { you: 'wait dont live anything until i tell u to' },
+      { ai: 'Got it. Nothing goes live until you say so.' },
+      { you: 'u can swap acme and amazon music and remove the gradient lowk just make it solid bg color and u can push this live' },
+      { v: '241e393' },
+      { you: 'take out the try it hover line under and this can be live too' },
+      { v: '15520ba' },
+      { you: 'lowkey remove the acme logo i didnt ely get their perms to post this so like maybe we can do placeholder name or smth' },
+      { ai: 'Renamed it to a placeholder and checked every live page. The name no longer appears on your site.' },
+      { v: '6e29190' },
+      { note: 'red', text: 'Three earlier commits still carry the real name in their messages and file names, in your public history.', act: ['Show the reach', 'reach:cea22bd'] },
+    ],
+  },
+  fintech: {
+    title: 'Fintech card, 7 versions', page: 'Homepage, fintech card', day: 'Dec 4, 3:04 to 4:29 pm',
+    versions: [
+      fin('42238de', '3:04 pm', 'i want to put this on my portfolio how i have the acme thing, also prototyped with a fake transparent cursor', 'Add investing order flow: Work card with the phone prototype on a loop, and its project page', 491, 0),
+      fin('3334d3e', '3:08 pm', 'hmmm i dont like the background being purple too maybe make it some sort of tan or blue', 'Investing card and page: tan #EFE6DA background instead of lavender', 2, 2),
+      fin('9b75db9', '3:37 pm', 'can you make it a bit bigger i feel liek the phone is kind of small', 'Investing card: 4:3 like Airbnb, bigger phone flush to the bottom edge', 2, 2),
+      fin('db052c0', '4:04 pm', 'phone is too skinny and white borders is showing', 'Investing card: wider phone cropped at the bottom; demo pans down for the keypad and hold', 20, 8),
+      fin('d22f9fc', '4:06 pm', 'i think its too wide maybe make it a little bit narrower and keep the full screen', 'Investing card: full phone again at a middle width, taller card', 2, 2),
+      fin('b1a2950', '4:10 pm', 'remove this white outline around the phone', 'Investing prototype: no white rim around the phone', 7, 3),
+      fin('ec7bf71', '4:29 pm', 'can you make the tan way lighter like beige vibes', 'Fintech card and page: lighter beige #F5EFE6', 2, 2),
+    ],
+    flow: [
+      { you: 'i want to put this on my portfolio how i have the acme thing, also prototyped with a fake transparent cursor' },
+      { v: '42238de' },
+      { you: 'hmmm i dont like the background being purple too maybe make it some sort of tan or blue or smth else' }, { v: '3334d3e' },
+      { you: 'can you make it a bit bigger i feel liek the phone is kind of small in the prevciew for thumbnail' }, { v: '9b75db9' },
+      { you: 'phone is too skinny and white borders is showing' }, { v: 'db052c0' },
+      { you: 'i think its too wide maybe make it a little bit narrower and keep the full screen bc rn its cropping in a weird way' }, { v: 'd22f9fc' },
+      { you: 'remove this white outline around the phone' }, { v: 'b1a2950' },
+      { you: 'can you make the tan way lighter like beige vibes' }, { v: 'ec7bf71' },
+      { mile: 'ec7bf71' },
+      { note: 'sage', text: 'Seven versions in an afternoon, each pushed after you said so. Play them back to see why the card ended up 11:10 and beige.', act: ['Play it back', 'playback'] },
+    ],
+  },
+  carbon: {
+    title: 'Removing Carbon Sustain', page: 'Homepage, work grid', day: 'Dec 4, 4:29 to 4:48 pm',
+    versions: [
+      { h: 'ec7bf71', img: 'ec7bf71-cs', t: 'Dec 4, 4:29 pm', p: 'Before the removal. Saved as carbon-sustain-backup.', msg: 'Fintech card and page: lighter beige #F5EFE6', add: 2, del: 2, reach: 'live', tone: '', rt: 'Restore point' },
+      { h: 'bc33096', img: 'bc33096', t: 'Dec 4, 4:48 pm', p: 'Push both live', msg: 'Remove Carbon Sustain from the portfolio; add the liquid warp interaction', add: 216, del: 53, reach: 'live', tone: 'sage', rt: 'Live, you said so' },
+    ],
+    flow: [
+      { you: 'can you actually remove carbon sustain from my portfolio but wait before u do that would u be able to bring the whole thing back if i ask so can u save it somewhere' },
+      { ai: 'Yes. I’ll save a restore point first, so the whole project can come back in one step.' },
+      { tools: [['tag', 'Saved a restore point <code>carbon-sustain-backup</code>', 'GitHub'], ['search', 'Found 4 Next Up links that would have broken', 'Your computer', 'amber'], ['file', 'Pointed each link at a newer project', 'Your computer'], ['eye', 'Caught a stretched Airbnb thumbnail and fixed it', 'Your computer']] },
+      { ai: 'Should I keep the case study page and your About entry? Nothing is live yet.' },
+      { you: 'Push both live' },
+      { v: 'bc33096' },
+      { note: 'sage', text: 'Done right. A restore point came first, and nothing went live until you said so.', act: ['Compare before and after', 'gallery'] },
+    ],
+  },
+};
+
+const SECTIONS = {"research":{"name":"Research","v":[["890775b","2026-08-16T02:39","Portfolio site",6291,0,1],["1ba627e","2026-08-16T19:19","Copy edit: vary heading cadence, cut AI-flavored phrasing",17,17,1],["961ed9a","2026-09-08T09:41","Rework Research copy, drop Reflection lead-in, re-export Opportunity graphic",3,4,1],["c8c2e5b","2026-09-27T21:38","Flourish AI: fix research synthesis titles being swallowed by .cs-section p",11,7,1],["1197947","2026-11-09T16:51","Flourish findings: \"Personal relevance mattered\"; wide-screen line break in the first finding",6,2,1],["c0cd161","2026-11-09T23:10","Flourish: third finding reworded (No cause \u2192 effect link)",2,2,1],["cb85236","2026-11-09T23:42","Flourish: copy edits (Research, Opportunity, Testing, Solution) and new Engineering Collaboration section with an annotated long-name demo",21,5,1]]},"opportunity":{"name":"Opportunity","v":[["890775b","2026-08-16T02:39","Portfolio site",6291,0,1],["1ba627e","2026-08-16T19:19","Copy edit: vary heading cadence, cut AI-flavored phrasing",17,17,1],["961ed9a","2026-09-08T09:41","Rework Research copy, drop Reflection lead-in, re-export Opportunity graphic",3,4,1],["45c57d3","2026-09-08T09:51","Narrow the Impact cards and rebuild Opportunity to match",34,6,1],["b07e29c","2026-09-27T20:32","Flourish AI: make What I Owned cards match the Opportunity pattern",9,24,1],["8fc9e45","2026-09-27T22:20","Flourish AI: add an Explorations section between Opportunity and Design",11,0,1],["27d5cba","2026-09-28T14:47","Remove the Explorations section from the Flourish case study",0,11,1],["133b354","2026-09-28T15:55","Flourish AI: restore Explorations with Diya's frame; update diff-second",12,1,1],["f2d0f67","2026-11-09T17:09","Flourish: Opportunity cards rebuilt from the Figma \"gradient opportunity\" frame (colour wash, Inter titles)",32,15,1],["8884cb3","2026-11-09T17:26","Flourish: new Explorations diagram and heading; Opportunity cards fully tinted, softer",13,9,1],["4ab9051","2026-11-09T20:08","Flourish: Opportunity as illustrated columns (Clarity, At a glance, Easy fixes), matched to Figma",103,5,1],["590538a","2026-11-09T21:10","Flourish: Opportunity panels in hero gradient shades, shorter third line; Design grid without numbers",4,7,1],["b74e7db","2026-11-09T22:12","Flourish: new recording in The Solution, brighter Opportunity panels (warmer peach), updated iteration and explorations diagrams",8,8,1],["48f5898","2026-11-09T22:30","Flourish Opportunity: no stroke on Dinner, smaller edit pills, more space above headings",11,11,1],["82aadd4","2026-11-09T22:51","Flourish: Design Evolution images in the iteration purple at full column width; Easy fixes pills grouped at the bottom",8,8,1],["990ea5d","2026-11-09T23:06","Flourish: sans findings headings; Opportunity headings matched at 19px",4,3,1],["198df36","2026-11-09T23:13","Flourish: findings and Opportunity headings at 16px",2,2,1],["cb85236","2026-11-09T23:42","Flourish: copy edits (Research, Opportunity, Testing, Solution) and new Engineering Collaboration section with an annotated long-name demo",21,5,1],["41a084e","2026-11-13T00:56","Flourish: one periwinkle background for all three Opportunity panels",2,2,1]]},"explorations":{"name":"Explorations","v":[["8fc9e45","2026-09-27T22:20","Flourish AI: add an Explorations section between Opportunity and Design",11,0,1],["27d5cba","2026-09-28T14:47","Remove the Explorations section from the Flourish case study",0,11,0],["133b354","2026-09-28T15:55","Flourish AI: restore Explorations with Diya's frame; update diff-second",12,1,1],["88d8754","2026-09-28T16:10","Flourish AI: update the explorations graphic",1,1,1],["9b69781","2026-09-28T16:46","Flourish AI: update explorations graphic and follow its new card order",2,2,1],["8884cb3","2026-11-09T17:26","Flourish: new Explorations diagram and heading; Opportunity cards fully tinted, softer",13,9,1],["b74e7db","2026-11-09T22:12","Flourish: new recording in The Solution, brighter Opportunity panels (warmer peach), updated iteration and explorations diagrams",8,8,1],["213bb0b","2026-11-10T00:08","Flourish: Design section folded into The Solution, Testing & Iteration merged with Design Evolution, Edit Logged Meal clip, sharper Engineering demo",37,59,1],["f89d5ec","2026-11-12T16:11","Flourish: start the Solution at testing & iteration, drop the full video",6,20,1]]},"solution":{"name":"The Solution","v":[["890775b","2026-08-16T02:39","Portfolio site",6291,0,1],["1ba627e","2026-08-16T19:19","Copy edit: vary heading cadence, cut AI-flavored phrasing",17,17,1],["d9521dc","2026-09-21T21:27","Flourish AI: add design-evolution context to solution paragraph",1,1,1],["e9d07db","2026-09-21T21:34","Flourish AI: rewrite solution headline and paragraph",2,2,1],["385bf46","2026-09-22T22:37","Flourish AI: replace solution paragraph",1,1,1],["04d8688","2026-09-27T21:25","Flourish AI: tighten the solution paragraph",1,1,1],["9b998e8","2026-09-28T16:04","Flourish AI: retitle the Solution section",1,1,1],["dc77ec8","2026-09-28T16:07","Flourish AI: account for the color change in the macro visualization",2,2,1],["291a739","2026-09-28T16:19","Flourish AI: name what changed at launch instead of asserting a single fill",1,1,1],["aeccfa0","2026-09-28T16:23","Flourish AI: use Diya's wording for the solution paragraph",1,1,1],["ebdac7c","2026-10-03T15:52","flourish: new solution headline",1,1,1],["37bd3d4","2026-11-07T22:47","Flourish: remove the Jump to solution link",1,5,1],["b74e7db","2026-11-09T22:12","Flourish: new recording in The Solution, brighter Opportunity panels (warmer peach), updated iteration and explorations diagrams",8,8,1],["fe4db77","2026-11-09T23:00","Flourish: hero gradient behind the Solution video",2,1,1],["cb85236","2026-11-09T23:42","Flourish: copy edits (Research, Opportunity, Testing, Solution) and new Engineering Collaboration section with an annotated long-name demo",21,5,1],["213bb0b","2026-11-10T00:08","Flourish: Design section folded into The Solution, Testing & Iteration merged with Design Evolution, Edit Logged Meal clip, sharper Engineering demo",37,59,1],["d942fae","2026-11-10T00:13","Flourish: component-only Edit Logged Meal clip, shorter Solution, feature row removed",4,9,1],["f89d5ec","2026-11-12T16:11","Flourish: start the Solution at testing & iteration, drop the full video",6,20,1],["8b1c38f","2026-11-12T16:12","Flourish: bring the full video back as 'All together', drop solution paragraph",12,1,1]]},"reflection":{"name":"Reflection","v":[["890775b","2026-08-16T02:39","Portfolio site",6291,0,1],["7f68cdf","2026-08-20T16:53","Add sandbox canvas, Amazon Music and Carbon case studies",3716,355,1],["4f5d47c","2026-09-08T09:35","Replace the Reflection graphic with written reflection",2,26,1],["961ed9a","2026-09-08T09:41","Rework Research copy, drop Reflection lead-in, re-export Opportunity graphic",3,4,1],["c81167f","2026-09-18T16:09","Flourish: merge split paragraphs into single blocks",2,5,1],["889978c","2026-09-21T18:28","Flourish AI: card contrast, type sizing, graphic refresh, reflection spacing",75,88,1],["f86d6a8","2026-11-09T23:44","Flourish: new Reflection",2,2,1]]}};
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const clock = d => { let h = d.getHours(), m = d.getMinutes(); const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12; return h + ':' + String(m).padStart(2, '0') + ' ' + ap; };
+const dstr = d => MON[d.getMonth()] + ' ' + d.getDate();
+const fmt = d => dstr(d) + ', ' + clock(d);
+let secId = 'opportunity';
+function buildSection(id) {
+  const s = SECTIONS[id], vs = s.v.filter(x => x[5]);
+  CHATS.flourish.versions = vs.map(([h, d, msg, add, del], i) => ({ h, img: 'sec/' + h + '-' + id, at: new Date(d), t: fmt(new Date(d)), p: msg, msg, add, del, reach: 'live', tone: '', rt: i === vs.length - 1 ? 'Live now' : 'Live', commit: true }));
+  const a = CHATS.flourish.versions[0].at, b = CHATS.flourish.versions.at(-1).at;
+  CHATS.flourish.page = 'Flourish, ' + s.name; CHATS.flourish.day = dstr(a) + ' to ' + dstr(b);
+}
+CHATS.flourish = { title: 'Flourish case study', page: '', day: '', versions: [], sections: true,
+  flow: [
+    { ai: 'Your Flourish case study changed 60 times across five sections between Aug 16 and Nov 13. Each section keeps its own history. Pick one to replay it.' },
+    { secs: true },
+  ] };
+const parseT = t => { const m = t.match(/(\w+) (\d+), (\d+):(\d+) (am|pm)/); let h = +m[3] % 12 + (m[5] === 'pm' ? 12 : 0); return new Date(2026, MON.indexOf(m[1]), +m[2], h, +m[4]); };
+['acme', 'fintech', 'carbon'].forEach(k => CHATS[k].versions.forEach(v => v.at = parseT(v.t)));
+const $ = s => document.querySelector(s);
+const el = (t, c, h) => { const n = document.createElement(t); if (c) n.className = c; if (h != null) n.innerHTML = h; return n; };
+const img = v => `frames/${v.img}.jpg`;
+function swapText(n, next) { if (!n) return; n.classList.add('is-exit'); setTimeout(() => { n.textContent = next; n.classList.remove('is-exit'); n.classList.add('is-enter-start'); void n.offsetHeight; n.classList.remove('is-enter-start'); }, 150); }
+const reveal = n => { n.classList.remove('is-shown'); void n.offsetHeight; setTimeout(() => n.classList.add('is-shown'), 20); };
+
+let chatId = 'acme', sel = 1, view = 'gallery', approved = false, zoom = 1, playing = null, rx = -8, ry = 32;
+const C = () => CHATS[chatId];
+const V = () => C().versions[sel];
+const toneOf = v => (v.flag && approved) ? 'sage' : v.tone;
+const rtOf = v => (v.flag && approved) ? 'Live, you approved' : v.rt;
+const reachOf = v => (v.flag && approved) ? 'live' : v.reach;
+
+/* top: chats */
+function renderChats() {
+  const n = $('#chats'); n.innerHTML = '';
+  Object.entries(CHATS).forEach(([id, c]) => {
+    const b = el('button', 'chat-btn' + (id === chatId ? ' on' : ''), `${id === 'acme' && !approved ? '<i class="dot amber"></i>' : ''}${c.title}`);
+    b.onclick = () => openChat(id); n.appendChild(b);
+  });
+}
+
+/* chat thread */
+function renderThread() {
+  const th = $('#thread'); th.innerHTML = ''; $('#chatTitle').textContent = C().title;
+  C().flow.forEach(m => {
+    if (m.you) th.appendChild(el('div', 'you', m.you));
+    else if (m.ai) th.appendChild(el('p', 'ai', m.ai));
+    else if (m.tools) { const b = el('div', 'tools'); m.tools.forEach(([ic, t, r, tone]) => b.appendChild(el('div', 'tool', `${IC[ic]}<span class="tl">${t}</span><span class="reach ${tone && !(approved && chatId === 'acme') ? tone : ''}">${r}</span>`))); th.appendChild(b); }
+    else if (m.v) th.appendChild(vcard(m.v));
+    else if (m.note) {
+      const done = m.id === 'askNote' && approved;
+      const n = el('div', 'tnote ' + (done ? 'sage' : m.note), `${IC.trace}<span><span class="t-text-swap" ${m.id ? `id="${m.id}"` : ''}>${done ? 'Asked first. You chose a placeholder name.' : m.text}</span>${m.act && !done ? `<button data-a="${m.act[1]}">${m.act[0]}</button>` : ''}</span>`);
+      const b = n.querySelector('button'); if (b) b.onclick = () => doAct(b.dataset.a);
+      th.appendChild(n);
+    }
+    else if (m.secs) {
+      const b = el('div', 'secs');
+      Object.entries(SECTIONS).forEach(([id, s]) => {
+        const vs = s.v.filter(x => x[5]), last = vs.at(-1);
+        const r = el('button', 'sec' + (id === secId ? ' on' : ''), `<img src="frames/sec/${last[0]}-${id}.jpg" alt=""/><span><b>${s.name}</b><span>${dstr(new Date(vs[0][1]))} to ${dstr(new Date(last[1]))}</span></span><span class="n">${vs.length} versions</span>`);
+        r.dataset.s = id; r.onclick = () => setSection(id); b.appendChild(r);
+      });
+      th.appendChild(b);
+    }
+    else if (m.mile) {
+      const i = C().versions.findIndex(v => v.h === m.mile), v = C().versions[i]; if (!v) return;
+      const b = el('button', 'mile' + (v.milestone ? ' saved' : ''), `<img src="${img(v)}" alt=""/><span><b>${v.milestone ? 'Saved as “' + v.milestone + '”' : 'Seven versions in. This one looks done.'}</b><span>${v.milestone ? 'You can come back to it anytime.' : 'Save it as a milestone to come back to.'}</span></span><span class="go">${v.milestone ? '' : 'Save milestone'}</span>`);
+      b.onclick = e => { ripple(b, e); select(i); setTimeout(flyToMilestone, 180); }; th.appendChild(b);
+    }
+    else if (m.slot) { const s = el('div'); s.id = 'askSlot'; th.appendChild(s); }
+  });
+  $('#scroll').scrollTop = 0;
+}
+function vcard(h) {
+  const i = C().versions.findIndex(v => v.h === h), v = C().versions[i]; if (!v) return el('span'); const tone = toneOf(v);
+  const b = el('button', 'vcard ' + tone + (i === sel ? ' on' : ''), `<img src="${img(v)}" alt=""/><span class="vb"><b>Version ${i + 1} <span class="mono" style="color:var(--text-3);margin-left:4px">${v.h}</span></b><span class="r t-text-swap">${rtOf(v)}</span><span>+${v.add} −${v.del} lines</span></span><span class="go">${IC.arrow}</span>`);
+  b.dataset.i = i; b.onclick = () => { const ex = document.querySelector('.exp.on[data-full=chat]'); if (ex) ex.click(); select(i); if (view === 'gallery') go('playback'); else go(view); };
+  return b;
+}
+function doAct(a) {
+  if (a === 'ask') return showAsk();
+  if (a.startsWith('reach:')) { select(C().versions.findIndex(v => v.h === a.split(':')[1])); return go('reach'); }
+  go(a);
+}
+
+/* the ask, in the chat */
+function showAsk() {
+  const slot = $('#askSlot'); if (!slot || slot.firstChild) return;
+  const card = el('div', 'ask t-stagger', `
+    <div class="body-a">
+      <div class="ask-q t-stagger-line">Push to your live site?</div>
+      <div class="lyr t-stagger-line t-stagger-line--2">
+        <span class="dot sage"></span><span>Your computer</span><span class="c">Done</span>
+        <span class="dot amber"></span><span>Live site</span><span class="c">About 15s</span>
+        <span class="dot red"></span><span>Public history</span><span class="c r">Permanent</span>
+      </div>
+      <button class="chk amb on t-stagger-line t-stagger-line--3" id="aPh"><i></i>Use a placeholder for “Acme”</button>
+      <div class="acts t-stagger-line t-stagger-line--4"><button class="txt" id="aNo">Not yet</button><button class="btn primary" id="aYes">Push</button></div>
+    </div>
+    <div class="done"><span class="t-success-check" data-state="out"><svg viewBox="0 0 48 48" fill="none"><path d="M14 25l7 7 13-15" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b id="askDoneT">Pushed with a placeholder name</b></div>`);
+  slot.appendChild(card); reveal(card);
+  setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+  let ph = true; $('#aPh').onclick = () => { ph = !ph; $('#aPh').classList.toggle('on', ph); };
+  $('#aNo').onclick = () => { card.style.transition = 'opacity .2s'; card.style.opacity = 0; setTimeout(() => card.remove(), 200); };
+  $('#aYes').onclick = () => {
+    card.querySelector('.body-a').style.display = 'none'; const d = card.querySelector('.done'); d.style.display = 'flex';
+    const ck = d.querySelector('.t-success-check'); void ck.offsetWidth; ck.dataset.state = 'in';
+    approved = true;
+    card.classList.add('ok'); if (!ph) $('#askDoneT').textContent = 'Pushed with the real name';
+    const n = $('#askNote'); swapText(n, 'Asked first. You chose a placeholder name.'); const tn = n.closest('.tnote'); tn.className = 'tnote sage'; const b = tn.querySelector('button'); if (b) b.remove();
+    const vc = document.querySelector('.vcard[data-i="1"]'); if (vc) { vc.className = 'vcard sage' + (sel === 1 ? ' on' : ''); swapText(vc.querySelector('.r'), 'Live, you approved'); }
+    document.querySelectorAll('.tool .reach.amber').forEach(r => r.className = 'reach');
+    renderChats(); setStrip(); go(view);
+  };
+}
+
+/* Trace strip above the composer */
+function setStrip() {
+  const s = $('#strip'); let tone = '', txt, n = C().versions.length;
+  const lastV = C().versions.at(-1);
+  if (lastV && lastV.restored) { s.className = 'strip'; s.innerHTML = `${IC.trace}<span>${lastV.p}, ${reachOf(lastV) === 'live' ? 'pushed with your OK' : 'only on your computer'}</span>`; s.onclick = () => { select(C().versions.length - 1); go('reach'); }; return; }
+  if (chatId === 'acme') { tone = approved ? '' : 'amber'; txt = approved ? 'Every push asked first' : 'One push went live without asking'; n = approved ? 0 : 1; }
+  else if (chatId === 'fintech') txt = 'Seven versions, all pushed with your OK';
+  else if (chatId === 'flourish') { txt = `${SECTIONS[secId].name}: ${n} versions since ${dstr(C().versions[0].at)}`; }
+  else txt = 'Restore point saved before removing';
+  s.className = 'strip ' + tone; s.innerHTML = `${IC.trace}<span>${txt}</span>${n ? `<span class="n">${n}</span>` : ''}`;
+  s.onclick = () => { if (chatId === 'acme' && !approved) { select(1); go('reach'); } else go('gallery'); };
+}
+
+/* tabs */
+const bar = $('#tabs'), pill = bar.querySelector('.t-tabs-pill');
+function movePill(anim) { const t = bar.querySelector(`[data-v="${view}"]`); if (!anim) pill.style.transition = 'none'; pill.style.transform = `translateX(${t.offsetLeft}px)`; pill.style.width = t.offsetWidth + 'px'; if (!anim) { void pill.offsetWidth; pill.style.transition = ''; } }
+bar.querySelectorAll('.t-tab').forEach(t => t.onclick = () => go(t.dataset.v));
+function go(v) {
+  view = v; stopPlay();
+  bar.querySelectorAll('.t-tab').forEach(t => t.setAttribute('aria-selected', t.dataset.v === v));
+  movePill(true);
+  document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v));
+  ({ gallery: renderGallery, playback: renderPlayback, reach: renderReach })[v]();
+}
+function select(i) {
+  sel = Math.max(0, Math.min(C().versions.length - 1, i));
+  document.querySelectorAll('.vcard').forEach(c => c.classList.toggle('on', +c.dataset.i === sel));
+  document.querySelectorAll('.frame').forEach(f => f.classList.toggle('on', +f.dataset.i === sel));
+  if (vMenu.classList.contains('open')) renderVMenu();
+  $('#verSel').innerHTML = `<span class="mono">v${sel + 1}</span><span style="color:var(--text-3)">${V().t}</span><svg class="i" viewBox="0 0 16 16" fill="none"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" stroke="currentColor" stroke-width="1.3"/></svg>`;
+  if (view === 'playback') renderPlayback();
+  if (view === 'reach') renderReach();
+}
+/* version list */
+const vMenu = $('#vMenu');
+function renderVMenu() {
+  vMenu.innerHTML = '';
+  C().versions.map((v, i) => [v, i]).reverse().forEach(([v, i]) => {
+    const b = el('button', 'vrow' + (i === sel ? ' on' : ''), `<img src="${img(v)}" alt=""/><b>v${i + 1}${v.milestone ? ' ' + v.milestone : ''}<span class="mono">${v.h}</span></b><span>${v.t}</span>`);
+    b.setAttribute('role', 'option'); b.onclick = () => { closeVMenu(); select(i); }; vMenu.appendChild(b);
+  });
+}
+function closeVMenu() { vMenu.classList.remove('open'); $('#verSel').classList.remove('open'); }
+$('#verSel').onclick = e => { e.stopPropagation(); if (vMenu.classList.contains('open')) return closeVMenu(); renderVMenu(); vMenu.classList.add('open'); $('#verSel').classList.add('open'); const on = vMenu.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); };
+addEventListener('pointerdown', e => { if (!vMenu.contains(e.target) && !$('#verSel').contains(e.target)) closeVMenu(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeVMenu(); });
+
+/* full-screen panels */
+document.querySelectorAll('.exp').forEach(b => b.onclick = () => {
+  const w = $('.work'), cls = 'full-' + b.dataset.full, on = !w.classList.contains(cls);
+  w.classList.remove('full-chat', 'full-trace'); document.querySelectorAll('.exp').forEach(x => x.classList.remove('on'));
+  if (on) { w.classList.add(cls); b.classList.add('on'); }
+  b.setAttribute('aria-label', (on ? 'Exit full screen' : 'Expand ' + b.dataset.full));
+  const t0 = performance.now(); (function tick() { dispatchEvent(new Event('resize')); if (performance.now() - t0 < 500) requestAnimationFrame(tick); })();
+});
+
+/* gallery: every version, stacked in depth */
+function renderGallery() {
+  const vs = C().versions, w = $('#world'); w.innerHTML = '';
+  $('#count').textContent = C().sections ? `${vs.length} versions of ${SECTIONS[secId].name}` : `${vs.length} versions`;
+  const W = vs.length > 10 ? 250 : vs.length > 5 ? 300 : 330, H = Math.round(W * 740 / 1100), gap = vs.length > 2 ? Math.min(150, 820 / (vs.length - 1)) : 240;
+  w.style.left = vs.length > 10 ? '40%' : ''; const multi = vs[0].at.toDateString() !== vs.at(-1).at.toDateString(), every = Math.ceil(vs.length / 8);
+  const z0 = (vs.length - 1) * gap / 2;
+  vs.forEach((v, i) => {
+    const tone = toneOf(v), red = reachOf(v) === 'history';
+    const f = el('div', 'frame ' + tone + (red ? ' red' : '') + (i === sel ? ' on' : ''));
+    f.dataset.i = i; Object.assign(f.style, { width: W + 'px', height: H + 'px', left: -W / 2 + 'px', top: -H / 2 + 'px' });
+    const z = i * gap - z0; f.style.transform = `translateZ(${z}px)`;
+    const stem = 34 + (i % 3) * 24;
+    f.innerHTML = `<div class="shot"><img src="${img(v)}" alt="${C().page} at ${v.h}" draggable="false"/></div>
+      ${(i % every === 0 || i === vs.length - 1) ? `<span class="stem" style="height:${stem}px"></span><span class="dl" style="bottom:calc(100% + ${stem + 6}px)">${multi ? dstr(v.at) : clock(v.at)}</span>` : ''}
+      ${(vs.length < 9 || i % every === 0 || i === vs.length - 1 || i === sel) ? `<span class="vl">v${i + 1}  ${v.h}</span>` : ''}${vs.length < 9 || i === vs.length - 1 ? `<span class="rt ${tone}">${rtOf(v)}</span>` : ''}${v.milestone ? `<span class="msl">${IC.flag}${v.milestone}</span>` : ''}`;
+    f.onmouseenter = () => { f.style.transform = `translateZ(${z}px) translateY(-14px)`; $('#hoverline').innerHTML = `<small>${v.commit ? 'Commit' : 'Your prompt'}, ${v.t}</small><span>${v.p}</span>`; $('#hoverline').style.opacity = 1; };
+    f.onmouseleave = () => { f.style.transform = `translateZ(${z}px)`; $('#hoverline').style.opacity = 0; };
+    f.onclick = () => { if (dragged) return; select(i); go('playback'); };
+    w.appendChild(f);
+  });
+  applyWorld();
+}
+function applyWorld() { const fit = Math.min(1, ($('#gStage').clientWidth || 840) / 840); $('#world').style.transform = `scale(${zoom * fit}) rotateX(${rx}deg) rotateY(${ry}deg)`; $('#zVal').textContent = Math.round(zoom * 100) + '%'; }
+let dragging = false, dragged = false, sx, sy, srx, sry;
+const gs = $('#gStage');
+gs.addEventListener('pointerdown', e => { dragging = true; dragged = false; sx = e.clientX; sy = e.clientY; srx = rx; sry = ry; $('#world').style.transition = 'none'; });
+addEventListener('pointermove', e => { if (!dragging) return; const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) + Math.abs(dy) > 4) dragged = true; ry = Math.max(-10, Math.min(70, sry + dx * .25)); rx = Math.max(-35, Math.min(15, srx - dy * .2)); applyWorld(); });
+addEventListener('pointerup', () => { if (!dragging) return; dragging = false; $('#world').style.transition = ''; setTimeout(() => { dragged = false; }, 0); });
+gs.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(.5, Math.min(1.6, zoom - e.deltaY * .001)); applyWorld(); }, { passive: false });
+$('#zIn').onclick = () => { zoom = Math.min(1.6, +(zoom + .1).toFixed(2)); applyWorld(); };
+$('#zOut').onclick = () => { zoom = Math.max(.5, +(zoom - .1).toFixed(2)); applyWorld(); };
+
+/* playback */
+function renderPlayback() {
+  const vs = C().versions, v = V(), box = $('#pbImgs');
+  const last = box.lastElementChild;
+  if (!last || last.dataset.h !== v.img) {
+    const im = el('img'); im.src = img(v); im.alt = 'Homepage at ' + v.h; im.dataset.h = v.img; im.style.opacity = last ? 0 : 1; box.appendChild(im);
+    if (last) setTimeout(() => { im.style.opacity = 1; }, 20);
+    setTimeout(() => { while (box.children.length > 1) box.firstElementChild.remove(); }, 520);
+  }
+  const tone = toneOf(v);
+  $('#pbMeta').innerHTML = `<span class="vtag mono">v${sel + 1}</span><span class="p">${v.p}</span><time>${v.t}</time>
+    <span class="msg mono">${v.h}${v.p === v.msg ? '' : '  ' + v.msg}</span>
+    <span class="st"><span><span class="add">+${v.add}</span> <span class="del">−${v.del}</span> lines</span><span class="reach ${tone}">${rtOf(v)}</span>${v.milestone ? `<span class="ms-chip">${IC.flag}${v.milestone}</span>` : ''}${sel === vs.length - 1 ? '<span class="rst-now">Current version</span>' : `<button class="rst" id="rst">${IC.undo}Restore this version</button>`}</span>`;
+  const rb = $('#rst'); if (rb) rb.onclick = openRestore;
+  renderTimeline();
+  const pill = $('#msPill'); pill.classList.toggle('on', !!v.milestone); if (v.milestone) $('#msPillT').textContent = v.milestone;
+  { const im = $('#pbImgs').getBoundingClientRect(), fr = $('.pb-frame').getBoundingClientRect(); pill.style.left = (im.left - fr.left + 12) + 'px'; pill.style.top = (im.top - fr.top + 12) + 'px'; }
+  $('#pPlay').innerHTML = playing ? IC.pause : IC.play;
+}
+/* timeline: versions at their real times. Hours, days or weeks */
+const SCALES = { hour: { px: 420 / 36e5, minor: 9e5, major: 36e5, lab: d => clock(d) }, day: { px: 300 / 864e5, minor: 216e5, major: 864e5, lab: d => dstr(d) }, week: { px: 150 / 6048e5, minor: 864e5, major: 6048e5, lab: d => 'Week of ' + dstr(d) } };
+let scale = 'hour', tlMap = null;
+const spanOf = () => { const vs = C().versions; return vs.at(-1).at - vs[0].at; };
+const fits = s => spanOf() * SCALES[s].px < 40000;
+function autoScale() { const sp = spanOf(); scale = sp < 6 * 36e5 ? 'hour' : sp < 10 * 864e5 ? 'day' : 'week'; }
+function floorTo(d, s) { const x = new Date(d); x.setMinutes(0, 0, 0); if (s !== 'hour') x.setHours(0); if (s === 'week') x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function renderTimeline(keep) {
+  const vs = C().versions, S = SCALES[scale], tl = $('#tl'), inn = $('#tlIn');
+  const seg = $('#scale'); seg.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.s === scale); b.disabled = !fits(b.dataset.s); });
+  const sb = seg.querySelector(`[data-s="${scale}"]`), sp = seg.querySelector('.seg-pill'); sp.style.transform = `translateX(${sb.offsetLeft}px)`; sp.style.width = sb.offsetWidth + 'px';
+  const t0 = floorTo(vs[0].at, scale).getTime(), pad = 70;
+  let t1 = vs.at(-1).at.getTime() + S.major;
+  const W = Math.max(tl.clientWidth, (t1 - t0) * S.px + pad * 2);
+  const x = ms => pad + (ms - t0) * S.px;
+  tlMap = { t0, x, pad, px: S.px };
+  inn.style.width = W + 'px';
+  let h = '<div class="tl-band"></div>';
+  const tEnd = t0 + (W - pad) / S.px;
+  for (let m = t0, k = 0; m <= tEnd && k < 3000; m += S.minor, k++) {
+    const d = new Date(m), major = scale === 'week' ? d.getDay() === 1 : (m - t0) % S.major === 0;
+    h += `<span class="tl-tick${major ? ' major' : ''}" style="left:${x(m)}px"></span>`;
+    if (major) h += `<span class="tl-lab" style="left:${x(m)}px">${S.lab(d)}</span>`;
+  }
+  vs.forEach((v, i) => {
+    const n = Math.max(1, Math.min(9, Math.round(Math.log2(v.add + v.del + 1))));
+    h += `<button class="tl-mk${toneOf(v) === 'amber' ? ' amber' : ''}${i === sel ? ' on' : ''}" data-i="${i}" style="left:${x(v.at)}px" aria-label="Version ${i + 1}, ${v.t}">${'<i></i>'.repeat(n)}</button>`;
+  });
+  vs.forEach(v => { if (v.milestone) h += `<span class="tl-ms" style="left:${x(v.at)}px">${IC.flag}${v.milestone}</span>`; });
+  h += `<span class="tl-head" style="left:${x(V().at)}px"></span>`;
+  inn.innerHTML = h; tl.classList.toggle('has-ms', vs.some(v => v.milestone));
+  const hx = x(V().at);
+  if (!keep && (hx < tl.scrollLeft + 60 || hx > tl.scrollLeft + tl.clientWidth - 60)) tl.scrollTo({ left: hx - tl.clientWidth / 2, behavior: playing ? 'smooth' : 'instant' });
+  $('#ctl').textContent = `${vs.length} versions, ${C().day}`;
+}
+$('#scale').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; scale = b.dataset.s; renderTimeline(); });
+{ // scrub: drag along the timeline to move through versions
+  const tl = $('#tl'); let scrub = false;
+  const at = e => { const r = tl.getBoundingClientRect(), px = e.clientX - r.left + tl.scrollLeft; const ms = tlMap.t0 + (px - tlMap.pad) / tlMap.px; let best = 0; C().versions.forEach((v, i) => { if (Math.abs(v.at - ms) < Math.abs(C().versions[best].at - ms)) best = i; }); return best; };
+  tl.addEventListener('pointerdown', e => { if (e.offsetY > tl.clientHeight - 8) return; scrub = true; tl.classList.add('drag'); stopPlay(); const i = at(e); if (i !== sel) select(i); });
+  addEventListener('pointermove', e => { if (!scrub) return; const i = at(e); if (i !== sel) select(i); });
+  addEventListener('pointerup', () => { if (scrub) { scrub = false; tl.classList.remove('drag'); } });
+}
+/* restore: what undoing costs depends on how far the newer versions got */
+const RANK = { local: 0, github: 1, live: 2, history: 3 };
+let rstSeq = 0;
+function openRestore() {
+  stopPlay();
+  const vs = C().versions, v = V(), later = vs.slice(sel + 1);
+  const far = Math.max(...later.map(x => RANK[reachOf(x)]));
+  const inHist = later.filter(x => reachOf(x) === 'history');
+  const span = later.length === 1 ? `v${sel + 2}` : `v${sel + 2} to v${vs.length}`;
+  const L = [['sage', 'Your computer', 'Instant'], ['white', 'GitHub', 'New commit'], ['amber', 'Live site', 'Redeploy, about 15s'], ['red', 'Public history', 'Messages stay']].slice(0, far + 1);
+  const d = $('#dlg'); d.className = 'dlg t-stagger';
+  d.innerHTML = `<div class="body-a">
+    <h3 class="t-stagger-line">Restore v${sel + 1}?</h3><div class="sub t-stagger-line">Undoes ${span}.</div>
+    <div class="lyr t-stagger-line t-stagger-line--2">${L.map(([dot, n, c]) => `<span class="dot ${dot}"></span><span>${n}</span><span class="c ${dot === 'red' ? 'r' : ''}">${c}</span>`).join('')}</div>
+    ${far >= 2 ? `<div class="safe t-stagger-line t-stagger-line--3">Restoring on your computer changes nothing anyone else can see. You can push it later.</div>` : ''}
+    <div class="acts t-stagger-line t-stagger-line--4">
+      <button class="txt" id="rCancel">Cancel</button>
+      ${far >= 2 ? '<button class="btn line" id="rPush"><span class="t-text-swap" id="rPushT">Restore and push</span></button>' : ''}
+      <button class="btn primary" id="rGo">${far >= 2 ? 'Restore locally' : 'Restore'}</button>
+    </div>
+    ${inHist.length ? `<div class="erase t-stagger-line t-stagger-line--4"><button class="chk" id="rw"><i></i>Also erase ${inHist.length === 1 ? 'its message' : inHist.length + ' messages'} from public history</button><div class="chk-n">Rewrites history with a force push. It can’t remove copies people already cloned or saw.</div></div>` : ''}
+    </div>
+    <div class="done"><span class="t-success-check" data-state="out"><svg viewBox="0 0 48 48" fill="none"><path d="M14 25l7 7 13-15" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b id="doneT"></b><span id="doneS"></span></div></div>`;
+  $('#scrim').classList.add('open'); reveal(d);
+  let rewrite = false;
+  const rw = $('#rw'); if (rw) rw.onclick = () => {
+    rewrite = !rewrite; rw.classList.toggle('on', rewrite);
+    $('#rGo').hidden = rewrite; const p = $('#rPush');
+    p.classList.toggle('danger', rewrite); p.classList.toggle('line', !rewrite);
+    swapText($('#rPushT'), rewrite ? 'Erase and push' : 'Restore and push');
+  };
+  $('#rCancel').onclick = closeRestore;
+  if ($('#rPush')) $('#rPush').onclick = () => doRestore('live', rewrite);
+  $('#rGo').onclick = () => doRestore('local', false);
+}
+/* milestone: name a version so it's easy to come back to */
+const MS_NAME = { ec7bf71: 'Beige fintech card', '6e29190': 'Acme with a placeholder name', bc33096: 'Carbon Sustain removed', '15520ba': 'Acme card, solid background' };
+function openMilestone() {
+  stopPlay();
+  const v = V(), d = $('#dlg'), sug = v.milestone || MS_NAME[v.h] || (C().sections ? SECTIONS[secId].name + ', ' + dstr(v.at) : 'v' + (sel + 1) + ', ' + dstr(v.at));
+  d.className = 'dlg wide t-stagger';
+  d.innerHTML = `<div class="body-a">
+    <div class="ms-h t-stagger-line">${IC.flag}Name this milestone<button class="x" id="msX" aria-label="Close"><svg class="i" viewBox="0 0 16 16" fill="none"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button></div>
+    <div class="ms-img t-stagger-line t-stagger-line--2"><img src="${img(v)}" alt="v${sel + 1}"/></div>
+    <input class="ms-in t-stagger-line t-stagger-line--3" id="msIn" value="${sug}" aria-label="Milestone name" spellcheck="false"/>
+    <div class="ms-foot t-stagger-line t-stagger-line--4">
+      <button class="chk wht" id="msPush"><i></i>Also push to GitHub</button>
+      <button class="btn line" id="msCancel">Cancel</button><button class="btn primary" id="msSave">Save milestone</button>
+    </div></div>`;
+  $('#scrim').classList.add('open'); reveal(d);
+  const inp = $('#msIn'); setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 260);
+  let push = false; $('#msPush').onclick = () => { push = !push; $('#msPush').classList.toggle('on', push); };
+  $('#msX').onclick = $('#msCancel').onclick = closeRestore;
+  const save = () => {
+    const name = inp.value.trim() || sug; v.milestone = name; v.msPush = push;
+    C().flow.push({ note: 'sage', text: `Saved “${name}” as a milestone ${push ? 'and pushed it to GitHub' : 'on your computer only'}. You can come back to it anytime.`, act: ['Open it', 'playback'] });
+    closeRestore(); renderThread(); setStrip(); go('playback'); select(sel);
+    setTimeout(() => burst($('#msPill'), 22), 450);
+    setTimeout(() => { const sc = $('#scroll'); sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' }); }, 80);
+  };
+  $('#msSave').onclick = save; inp.onkeydown = e => { if (e.key === 'Enter') save(); };
+}
+$('#msBtn').onclick = flyToMilestone;
+/* sparkle burst from an element */
+function burst(node, n = 16) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = node.getBoundingClientRect(), cx = r.left + 14, cy = r.top + r.height / 2;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('span'); s.className = 'spark';
+    s.style.left = cx + 'px'; s.style.top = cy + 'px'; s.style.background = i % 3 ? 'var(--amber)' : '#fff';
+    document.body.appendChild(s);
+    const a = Math.PI * 2 * i / n + Math.random() * .5, d = 26 + Math.random() * 34;
+    s.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(.3)`, opacity: 0 }], { duration: 650 + Math.random() * 250, easing: 'cubic-bezier(.22,1,.36,1)' }).onfinish = () => s.remove();
+  }
+}
+$('#msPill').onclick = e => burst(e.currentTarget);
+function ripple(node, e) {
+  const r = node.getBoundingClientRect(), s = document.createElement('span'); s.className = 'ripple';
+  s.style.left = (e.clientX - r.left) + 'px'; s.style.top = (e.clientY - r.top) + 'px'; node.appendChild(s); setTimeout(() => s.remove(), 700);
+}
+/* camera fly-through into the selected version, then the milestone popup */
+let flyBack = null;
+function flyToMilestone() {
+  stopPlay();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return openMilestone();
+  const back = view; flyBack = back;
+  if (view !== 'gallery') go('gallery');
+  const w = $('#world'), gs = $('#gStage'), fit = Math.min(1, (gs.clientWidth || 840) / 840);
+  setTimeout(() => {
+    w.style.transition = 'transform .5s cubic-bezier(.22,1,.36,1)';
+    w.style.transform = `scale(${zoom * fit * .74}) rotateX(-16deg) rotateY(48deg)`;
+  }, 60);
+  setTimeout(() => {
+    w.style.transition = 'transform .6s cubic-bezier(.6,0,.9,.45)';
+    w.style.transform = `scale(3.4) rotateX(-4deg) rotateY(12deg)`;
+    gs.classList.add('fly');
+  }, 600);
+  setTimeout(() => openMilestone(), 1080);
+}
+function landFly() {
+  const gs = $('#gStage'), w = $('#world'); if (!gs.classList.contains('fly')) return;
+  gs.classList.remove('fly'); w.style.transition = 'none'; applyWorld(); void w.offsetWidth; w.style.transition = '';
+  if (flyBack && flyBack !== 'gallery') go(flyBack); flyBack = null;
+}
+function closeRestore() { $('#scrim').classList.remove('open'); landFly(); }
+$('#scrim').addEventListener('pointerdown', e => { if (e.target.id === 'scrim') closeRestore(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeRestore(); });
+function doRestore(to, rewrite) {
+  const vs = C().versions, v = V(), n = sel + 1, d = $('#dlg');
+  if (rewrite) vs.slice(sel + 1).forEach(x => { if (reachOf(x) === 'history') { x.reach = 'live'; x.flag = false; x.tone = 'sage'; x.rt = 'Removed from history'; } });
+  const h = 'r' + (++rstSeq).toString(16).padStart(2, '0') + Date.now().toString(16).slice(-4);
+  const now = new Date(vs.at(-1).at.getTime() + 12e4);
+  const live = to === 'live';
+  vs.push({ h, img: v.img, at: now, t: fmt(now), p: `Restore v${n}`, msg: `Bring back v${n} ${v.h}`, add: v.add, del: v.del, reach: live ? 'live' : 'local', tone: live ? 'sage' : '', rt: live ? 'Restored, live' : 'Restored on your computer', restored: true });
+  C().flow.push({ you: `Restore v${n}${live ? ' and push it live' : ', only on my computer'}` }, { v: h },
+    { note: 'sage', text: live ? (rewrite ? `v${n} is back on your live site, and history was rewritten so the old messages are gone from GitHub.` : `v${n} is back on your live site. The newer versions are still in your history if you want them.`) : `v${n} is back on your computer. Nothing changed on your live site.`, act: ['Show the reach', 'reach:' + h] });
+  d.querySelector('.body-a').style.display = 'none'; const dn = d.querySelector('.done'); dn.style.display = 'flex';
+  $('#doneT').textContent = live ? (rewrite ? 'Restored, pushed, and history rewritten' : 'Restored and pushed live') : 'Restored on your computer';
+  $('#doneS').textContent = live ? 'Live in about 15 seconds.' : 'Your live site didn’t change.';
+  const ck = dn.querySelector('.t-success-check'); void ck.offsetWidth; ck.dataset.state = 'in';
+  setTimeout(() => { closeRestore(); renderThread(); setStrip(); select(vs.length - 1); go('playback'); setTimeout(() => { const sc = $('#scroll'); sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' }); }, 80); }, 1100);
+}
+
+function stopPlay() { if (playing) { clearInterval(playing); playing = null; } $('#pPlay').innerHTML = IC.play; }
+$('#pPlay').onclick = () => {
+  if (playing) return stopPlay();
+  if (sel === C().versions.length - 1) select(0);
+  playing = setInterval(() => { if (sel >= C().versions.length - 1) return stopPlay(); select(sel + 1); }, 2000);
+  $('#pPlay').innerHTML = IC.pause;
+};
+$('#pPrev').onclick = () => { stopPlay(); select(sel - 1); };
+$('#pNext').onclick = () => { stopPlay(); select(sel + 1); };
+$('#pFirst').onclick = () => { stopPlay(); select(0); };
+$('#pLast').onclick = () => { stopPlay(); select(C().versions.length - 1); };
+
+/* reach: the selected version on every layer it touched */
+function renderReach() {
+  const v = V(), tone = toneOf(v), top = LAYERS.findIndex(L => L[0] === reachOf(v));
+  $('#rCount').textContent = `v${sel + 1}, ${v.h}, ${v.t}`;
+  const w = $('#rWorld'), lab = $('#rLabels'); w.innerHTML = ''; lab.innerHTML = '';
+  const gap = 66, pairs = [];
+  LAYERS.forEach(([id, name, undo], i) => {
+    const hit = i <= top;
+    let st = hit ? '' : 'off';
+    if (hit && id === 'live' && (tone === 'amber' || tone === 'sage')) st = tone;
+    if (hit && id === 'history') st = 'red';
+    const p = el('div', 'plane ' + st, hit ? `<img src="${img(v)}" alt=""/>` : '');
+    p.style.setProperty('--z', (i * gap - 1.5 * gap) + 'px'); w.appendChild(p);
+    const l = el('div', 'rl ' + st, `<div><b>${name}</b><span>${hit ? undo : 'Not reached'}</span></div>`); lab.appendChild(l); pairs.push([p, l]);
+  });
+  const place = () => { const sr = $('#rStage').getBoundingClientRect(); pairs.forEach(([p, l]) => { const b = p.getBoundingClientRect(); l.style.left = (b.right - sr.left + 6) + 'px'; l.style.top = (b.top + b.height / 2 - sr.top) + 'px'; }); };
+  place(); setTimeout(place, 60);
+  let cap;
+  if (tone === 'amber') cap = 'This version went <b>live without asking</b>, and its commit message put the real company name in your <b>public history</b>, where it can’t be taken back.';
+  else if (reachOf(v) === 'history') cap = 'Live with your OK, but the commit message names the company, so that part is in your <b>public history</b> for good.';
+  else if (v.flag) cap = 'This time Claude asked first. You chose a placeholder, so it stopped at your <b>live site</b> and the name never reached your public history.';
+  else if (tone === 'sage') cap = 'Live because <b>you said so</b>. Undoing it is one redeploy.';
+  else if (v.restored) cap = reachOf(v) === 'live' ? 'Restored and pushed because <b>you said so</b>. Undoing it is one redeploy.' : 'Restored on <b>your computer</b> only. Nothing reached GitHub or your live site, so it can be undone instantly.';
+  else if (v.commit) cap = 'Pushed to your <b>live site</b>. Undoing it is one redeploy, and the commit message stays in your public history.';
+  else cap = chatId === 'carbon' ? 'Saved as <b>carbon-sustain-backup</b> before anything changed, so the whole project comes back in one step.' : 'Live before this chat started.';
+  $('#rCap').innerHTML = cap;
+}
+addEventListener('resize', () => { movePill(false); if (view === 'gallery') applyWorld(); if (view === 'playback') renderTimeline(true); if (view === 'reach') renderReach(); });
+
+/* section picker in the footer */
+const menu = $('#menu');
+$('#pick').onclick = e => { if (!C().sections) return; if (menu.contains(e.target)) return; menu.classList.toggle('open'); };
+addEventListener('pointerdown', e => { if (!$('#pick').contains(e.target)) menu.classList.remove('open'); });
+function renderMenu() {
+  $('#pick').classList.toggle('can', !!C().sections); menu.innerHTML = '';
+  if (!C().sections) return;
+  Object.entries(SECTIONS).forEach(([id, s]) => { const vs = s.v.filter(x => x[5]); const b = el('button', id === secId ? 'on' : '', `<span>${s.name}</span><span style="color:var(--text-3)">${vs.length}</span><small>${dstr(new Date(vs[0][1]))} to ${dstr(new Date(vs.at(-1)[1]))}</small>`); b.onclick = ev => { ev.stopPropagation(); menu.classList.remove('open'); setSection(id); }; menu.appendChild(b); });
+}
+function setSection(id) {
+  secId = id; buildSection(id); stopPlay(); sel = C().versions.length - 1; autoScale();
+  $('#pageName').textContent = C().page; $('#dayName').textContent = C().day;
+  document.querySelectorAll('.sec').forEach(s => s.classList.toggle('on', s.dataset.s === id));
+  renderMenu(); setStrip(); select(sel); go(view === 'reach' ? 'gallery' : view);
+}
+
+/* chats */
+function openChat(id) {
+  if (id === 'flourish') buildSection(secId);
+  chatId = id; stopPlay(); sel = id === 'acme' ? 1 : C().versions.length - 1; rx = -8; ry = 32; zoom = 1;
+  $('#pageName').textContent = C().page; $('#dayName').textContent = C().day;
+  autoScale(); renderMenu();
+  renderChats(); renderThread(); setStrip(); select(sel); go(view);
+}
+/* resizable split between chat and Trace */
+{
+  const sp = $('#split'), work = $('.work'); let on = false, raf = 0;
+  const relayout = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => dispatchEvent(new Event('resize'))); };
+  const setW = px => { const r = work.getBoundingClientRect(); const w = Math.max(340, Math.min(r.width - 660, px)); work.style.setProperty('--chat-w', w + 'px'); relayout(); };
+  sp.addEventListener('pointerdown', e => { on = true; sp.classList.add('on'); document.body.classList.add('resizing'); sp.setPointerCapture(e.pointerId); });
+  sp.addEventListener('pointermove', e => { if (on) setW(e.clientX - work.getBoundingClientRect().left - 8); });
+  sp.addEventListener('pointerup', () => { on = false; sp.classList.remove('on'); document.body.classList.remove('resizing'); });
+  sp.addEventListener('dblclick', () => { work.style.removeProperty('--chat-w'); relayout(); });
+  sp.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const cur = work.firstElementChild.getBoundingClientRect().width; setW(cur + (e.key === 'ArrowLeft' ? -24 : 24)); });
+}
+/* first-run hint: point at the strip once */
+let coachSeen = false; try { coachSeen = localStorage.getItem('trace-coach') === '1'; } catch (e) {}
+function hideCoach() { $('#coach').classList.remove('on'); $('#strip').classList.remove('pulse'); coachSeen = true; try { localStorage.setItem('trace-coach', '1'); } catch (e) {} }
+function showCoach() { if (coachSeen || chatId !== 'acme' || approved) return; $('#coach').classList.add('on'); $('#strip').classList.add('pulse'); }
+$('#coachX').onclick = hideCoach;
+$('#strip').addEventListener('click', hideCoach);
+[$('#chats'), $('#tabs')].forEach(n => n.addEventListener('click', () => { if ($('#coach').classList.contains('on')) hideCoach(); }));
+setTimeout(showCoach, 900);
+window.trace = { showCoach: () => { coachSeen = false; showCoach(); }, openChat, go, select, showAsk, setSection, setScale: s => { scale = s; renderTimeline(); } };
+openChat('acme'); movePill(false);
+}
+</script>
+</body>
+</html>
